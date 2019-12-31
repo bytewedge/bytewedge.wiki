@@ -68,5 +68,20 @@ Nong, G., Zhang, S., Chan, W.H.: Linear suffix array construction by almost pure
 sais lite: https://sites.google.com/site/yuta256/sais
 ```
 ```
+Nong G., Zhang S., Chan W.H. (2009) Linear Time Suffix Array Construction Using D-Critical Substrings
+```
+```
+Manzini, G., Ferragina, P.: Engineering a lightweight suffix array construction algorithm
+```
+```
+Manber, U., Myers, G.: Suffix arrays: A new method for on-line string searches
+```
+```
+Claude F, Navarro G, Ordóñez A: The wavelet matrix: an efficient wavelet tree for large alphabets
+```
+```
 Raman R., Rao S.S. (2013) Succinct Representations of Ordinal Trees
+```
+```
+Grossi R, Ottaviano G: The wavelet trie: maintaining an indexed sequence of strings in compressed space.
 ```
