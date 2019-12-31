@@ -1,0 +1,73 @@
+A JSON document will go through several phases in ByteWedge Pipeline
+### 1. Edge Computing - FM-Index built and uploaded
+Wedge is a HTTP server maintains a constant connection with Injector through secure WebSocket. Wedge lives in customer's trusted network. Wedge writes JSON byte stream in WAL (Write Ahead Log), maintains a ring buffer for flow control to apply proper back pressure. Wedge process in parallel in single instance. The current throughput is 5M/sec per CPU core. Given 4 cores to one Wedge instance, the throughput is 20M/sec. Wedge is also horizontal scalable.
+```
+                                          ┌───────────┐                                      
+                                          │ Wedge ID A│                                      
+┌─────────────────────┐                   .           │                                      
+│   json byte stream  ├────http──────────▶ )    tagA  │                                      
+└─────────────────────┘                   '     cusA  │                                      
+                                          └───────────┘                                      
+                                                                                             
+                               ┌────┬────┬────┬────┐                                         
+                            ┌─▶│ 5M │... │ 5M │ 5M │       Wedge breaks JSON byte steam into 
+                            │  └────┴────┴────┴────┘        buckets, with each bucket sized  
+                            │                    │                    around 5M.             
+                            │                    │                                           
+                            └────ring buffer─────┘                                                                                                
+```
+Build FM-INDEX and compress JSON along the way. For highly repetitive data (like machine generated data). Wedge builds FM-INDEX can be as low as **5% of original JSON**
+```
+┌───Original Data───┐                                                       
+│                   │                                                       
+│                   │          ┌FM-IDX┐                                     
+│                   │          │      │                                     
+│                   │          │ BODY │                                     
+│       5M          │          │ 500K │                                     
+│                   │          ├──────┤                                     
+│                   │          │header│                                     
+│     bucket a      │          └──────┘                                     
+│                   │      5%~30% bucket a                                  
+│                   │                                                       
+└───disposable──────┘   Wedge calculates FM-INDEX of each bucket, compress  
+                        the data along the way. After persists FM-INDEX to  
+                                    disk, discard original data                                                                                        
+```
+Wedge prepares de-dup step, to reduce network I/O
+```
+     ┌FM-IDX┐                                                   
+     │      │          ┌───────────┐                            
+     │ BODY │          │ FM-INDEX  │                            
+     │ 500K │          ├1─┬2─┬──┬N─┤      Wedge breaks FM-INDEX 
+     ├──────┤          │5K│5K│..│5K│      into ~5K sized chunks,
+     │header│          ├──┴──┴──┴──┤            calculates      
+     └──────┘          │  Header   │      hash+checksum of each 
+ 5%~30% bucket a       └───────────┘      chunk, append the data
+                                                to header                                                                
+```
+Check with Injector for duplications.
+```
+                                                  ┌────────────┐
+     ┌───────────┐           ┌───────────┐        │            │
+     │ FM-INDEX  │           │  Header   │────────▶  injector  │
+     ├1─┬2─┬──┬N─┤           └───────────┘        │            │
+     │5K│5K│..│5K│             ┌───────┐          │            │
+     └──┴──┴──┴──┘             │1,4..`N│◀─────────┤            │
+                               └absent─┘          └────────────┘
+                                                                
+ Wedge uploads header to injector. Injector persists header     
+ in DB (TimescalesDB), and reply Wedge with a list of hash      
+                  codes of absent chunks.                                                                                  
+```
+Wedge discards duplicates. Wedge employed **patent pending** FM-INDEX building algorithm to increase the possibility of duplications. The more data Wedge collects, the lesser chunks uploaded. Hence, as the entire process running for a while, the network I/O will be just bucket header, which is only ~200 bytes.
+```
+                                         ┌────────────┐        
+                   ┌1─┬4─┬──┬`N┐         │            │        
+                   │5K│5K│..│5K│────────▶│  injector  │        
+┌disposable─┐      └──┴──┴──┴──┘         │            │        
+│ FM-INDEX  │                            └────────────┘        
+├1─┬2─┬──┬N─┤                                                  
+│5K│5K│..│5K│                                                  
+└──┴──┴──┴──┘    Wedge uploads absent chunks to injector and   
+                    discards remaining FM-INDEX content.                                                                
+```
