@@ -107,7 +107,7 @@ select c.cid
 from (values ('hash-a'), ('hash-b')) as c (cid)                        
 where not exists(select cid from blob.content where cid = t.cid)                                                      
 ```
-If no absent chunks in this bucket or Wedge uploaded the absent as directed. Inject marks the bucket ready for service
+If no absent chunks in this bucket or Wedge uploaded the absent as directed. Injector marks the bucket ready for service
 ```
                                                .───────────. 
                          ┌1─┬4─┬──┬`N┐        ( blob store  )
@@ -126,4 +126,25 @@ If no absent chunks in this bucket or Wedge uploaded the absent as directed. Inj
                          └─────────────┘                     
 Once all absent chunks are persisted in blob store,          
        Injector will mark this bucket ready.                 
+```
+### Query phase.
+Through API nodes, query comes in the form of GraphQL
+```
+                     .───────────.                                             
+      ┌bucket┐      (             )                                            
+      │header│      ┌`───────────'┐                                            
+      ├──────┤      │             │                                            
+   ┌──┤......├──────│ Timescalesdb│                                            
+   │  ├──────┤      │             │                                            
+   │  │header│      └─────────────┘           API node first checks            
+   ▼  └──────┘                                TimescalesDB for all bucket      
+┌─────┐         ┌──────┐      ┌────────┐      headers with two criterias.      
+│ API │─────────┤Header├──────▶ Query 1│                                       
+└─────┘ ┌──────┐└──────┘      ├────────┤      1. time range                    
+   │────┤Header├─────────────▶│ Query 2│      2. tags.                         
+   │    └──────┘ ┌──────┐     ├────────┤                                       
+   ├─────────────┤Header├────▶│ ...    │                                       
+   │    ┌──────┐ └──────┘     ├────────┤                                       
+   └────┤Header├─────────────▶│ Query N│                                       
+        └──────┘              └────────┘                                       
 ```
