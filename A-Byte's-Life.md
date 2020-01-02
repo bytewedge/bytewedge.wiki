@@ -127,24 +127,63 @@ If no absent chunks in this bucket or Wedge uploaded the absent as directed. Inj
 Once all absent chunks are persisted in blob store,          
        Injector will mark this bucket ready.                 
 ```
-### Query phase.
-Through API nodes, query comes in the form of GraphQL
+### 3. Query phase.
+Through API pods, query request arrives in the form of GraphQL.
 ```
-                     .───────────.                                             
-      ┌bucket┐      (             )                                            
-      │header│      ┌`───────────'┐                                            
-      ├──────┤      │             │                                            
-   ┌──┤......├──────│ Timescalesdb│                                            
-   │  ├──────┤      │             │                                            
-   │  │header│      └─────────────┘           API node first checks            
-   ▼  └──────┘                                TimescalesDB for all bucket      
-┌─────┐         ┌──────┐      ┌────────┐      headers with two criterias.      
-│ API │─────────┤Header├──────▶ Query 1│                                       
-└─────┘ ┌──────┐└──────┘      ├────────┤      1. time range                    
-   │────┤Header├─────────────▶│ Query 2│      2. tags.                         
-   │    └──────┘ ┌──────┐     ├────────┤                                       
-   ├─────────────┤Header├────▶│ ...    │                                       
-   │    ┌──────┐ └──────┘     ├────────┤                                       
-   └────┤Header├─────────────▶│ Query N│                                       
-        └──────┘              └────────┘                                       
+                     .───────────.           
+      ┌bucket┐      (             )          
+      │header│      ┌`───────────'┐          
+      ├──────┤      │             │          
+   ┌──┤......├──────│ Timescalesdb│          
+   │  ├──────┤      │             │          
+   │  │header│      └─────────────┘          
+   ▼  └──────┘                               
+┌─────┐     API pod first queries           
+│ API │     TimescalesDB for all qualifying  
+└─────┘     bucket headers with two criteria.
+                                             
+            1. time range                    
+            2. tags                                                          
+```
+A Kubernetes POD informer listens Query POD add/delete on every API pod. Upon new Query POD added or deleted, API pod would refresh its DNS cache.
+```
+                     .───────────.                
+      ┌bucket┐      (             )               
+      │header│      ┌`───────────'┐               
+      ├──────┤      │             │               
+     ┌┤......├──────│ Timescalesdb│               
+     │├──────┤      │             │               
+     ││header│      └─────────────┘               
+     │└──────┘                                    
+     ▼                    ┌──────┐      ┌────────┐
+┌────────┬────────────────┤Header├──────▶ Query 1│
+│        │        ┌──────┐└──────┘      ├────────┤
+│ API    ├────────┤Header├─────────────▶│ Query 2│
+│        │        └──────┘ ┌──────┐     ├────────┤
+│ DNS    ├─────────────────┤Header├────▶│ ...    │
+│Informer│        ┌──────┐ └──────┘     ├────────┤
+│        ├────────┤Header├─────────────▶│ Query N│
+└────────┘        └──────┘              └────────┘
+          API scatters buckets headers            
+        evenly among all available query pods.                                 
+```
+Query pod will reconstruct FM-INDEX and act on it for client query
+```
+  ┌────────────Query───────────────────────────┐                      
+  │                                            │        .───────────. 
+  .   ┌──────┐               ┌─LRU cache─┐     │       ( blob store  )
+ ( )  │Header│────check──────▶           │   ┌2┴┬3─┐   ┌`───────────'┐
+ grpc └───┬──┘               │ ┌1─┐ ┌4─┐ │   │5K│5K│   │             │
+  │       │                  │ │5K│ │5K│ ◀───┴─┬┴──┴───│ cockroachdb │
+  │     ┌─▼─────────┐        │ └──┘ └──┘ │     │       │             │
+  │     │ FM-INDEX  │        │  ┌`N┐     │     │       └─────────────┘
+  │     ├1─┬2─┬──┬N─┤        │  │5K│     │     │                      
+  │     │5K│5K│..│5K│        │  └──┘     │     │                      
+  │     ├──┴──┴──┴──┤        └───────────┘     │                      
+  │     │  Header   │                          │                      
+  │     └───────────┘                          │                      
+  └────────────────────────────────────────────┘                      
+        Query pod tries to reconstruct FM-INDEX through LRU cache     
+      with information in bucket header. If cache misses, Query pod   
+                    will load misses from blob store                  
 ```
