@@ -1,4 +1,4 @@
-A JSON document will go through several phases in ByteWedge pipeline
+ByteWedge at its best eliminates a lot unnecessary I/O. Upon data arrival, ByteWedge builds a self compressed index that can be **as low as 5%** of the data. On top of that, ByteWedge designs a succinct data structure to make this compressed index "deduplicable" to reduce more I/O. This Wiki goes through ByteWedge data processing pipeline
 ### 1. Edge Computing - FM-Index built and uploaded
 Wedge is a HTTP server maintains a constant connection with Injector through secure WebSocket. Wedge lives in customer's trusted network. Wedge writes JSON byte stream in WAL (Write Ahead Log), maintains a ring buffer for flow control to apply proper back pressure. Wedge process in parallel in single instance. The current throughput is 5M/sec per CPU core. Given 4 cores to one Wedge instance, the throughput is 20M/sec. Wedge is also horizontal scalable.
 ```
