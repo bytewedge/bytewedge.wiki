@@ -185,5 +185,19 @@ Query pod will reconstruct FM-INDEX and act on it for client query
   └────────────────────────────────────────────┘                      
         Query pod tries to reconstruct FM-INDEX through LRU cache     
       with information in bucket header. If cache misses, Query pod   
-                    will load misses from blob store                  
+                    will load cache miss from blob store                  
+```
+API prepares the result and return
+```
+                  ┌──API───┐                     ┌────────┐    
+                  │        ◀───answer 1──────────│ Query 1│    
+         final    │ ┌───┐  │                     ├────────┤    
+        answer    │ │---│  ◀───answer 2──────────│ Query 2│    
+   ◀──────────────┼─┤---│  │                     ├────────┤    
+                  │ └───┘  ◀────answer ...───────│ ...    │    
+                  │        │                     ├────────┤    
+                  │        ◀───answer N──────────│ Query N│    
+                  └────────┘                     └────────┘    
+                                                               
+    API pod consolidates final answer and return the result    
 ```
